@@ -40,9 +40,19 @@ public sealed class SendInputCursorController : ICursorController
         NativeMethods.NativeMethods.SendInput(1, new[] { input }, Marshal.SizeOf<NativeMethods.NativeMethods.INPUT>());
     }
 
+    public void MoveStabilized(double originalX, double originalY, double filteredX, double filteredY)
+    {
+        if (!NativeMethods.NativeMethods.GetCursorPos(out var position))
+            return;
+
+        int targetX = position.X - (int)Math.Round(originalX) + (int)Math.Round(filteredX);
+        int targetY = position.Y - (int)Math.Round(originalY) + (int)Math.Round(filteredY);
+
+        NativeMethods.NativeMethods.SetCursorPos(targetX, targetY);
+    }
+
     public void Stop()
     {
-        // SendInput is stateless for relative movement; there is no queued stabilization device to stop.
-        // This method intentionally provides the controller's immediate no-output operation point.
+        // SendInput and SetCursorPos are stateless; disabling stabilization prevents further output.
     }
 }

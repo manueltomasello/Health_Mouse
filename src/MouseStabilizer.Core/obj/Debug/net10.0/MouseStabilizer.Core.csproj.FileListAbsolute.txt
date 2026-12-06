@@ -9,3 +9,4 @@ C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net10.0\M
 C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net10.0\refint\MouseStabilizer.Core.dll
 C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net10.0\MouseStabilizer.Core.pdb
 C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net10.0\ref\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net10.0\MouseStabilizer.Core.sourcelink.json

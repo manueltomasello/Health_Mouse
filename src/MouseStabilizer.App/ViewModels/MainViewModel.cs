@@ -159,7 +159,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         };
 
         if (Enabled)
-            _cursor.MoveRelative(result.FilteredX, result.FilteredY);
+            _cursor.MoveStabilized(frame.DeltaX, frame.DeltaY, result.FilteredX, result.FilteredY);
 
         if (_calibrationTimer.IsEnabled)
         {
