@@ -1,0 +1,56 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "MouseStabilizer.App/1.0.0": {
+        "dependencies": {
+          "MouseStabilizer.Core": "1.0.0",
+          "MouseStabilizer.Windows": "1.0.0"
+        },
+        "runtime": {
+          "MouseStabilizer.App.dll": {}
+        }
+      },
+      "MouseStabilizer.Core/1.0.0": {
+        "runtime": {
+          "MouseStabilizer.Core.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      },
+      "MouseStabilizer.Windows/1.0.0": {
+        "dependencies": {
+          "MouseStabilizer.Core": "1.0.0"
+        },
+        "runtime": {
+          "MouseStabilizer.Windows.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "MouseStabilizer.App/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "MouseStabilizer.Core/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "MouseStabilizer.Windows/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

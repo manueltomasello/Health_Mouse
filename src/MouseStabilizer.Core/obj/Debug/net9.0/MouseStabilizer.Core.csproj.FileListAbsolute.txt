@@ -1,0 +1,7 @@
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.AssemblyInfoInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.AssemblyInfo.cs
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.csproj.CoreCompileInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\refint\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Debug\net9.0\MouseStabilizer.Core.pdb

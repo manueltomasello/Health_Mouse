@@ -1,0 +1,11 @@
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\bin\Release\net10.0\MouseStabilizer.Core.deps.json
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\bin\Release\net10.0\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\bin\Release\net10.0\MouseStabilizer.Core.pdb
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.AssemblyInfoInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.AssemblyInfo.cs
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.csproj.CoreCompileInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\refint\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\MouseStabilizer.Core.pdb
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Core\obj\Release\net10.0\ref\MouseStabilizer.Core.dll

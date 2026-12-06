@@ -1,0 +1,15 @@
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\bin\Release\net10.0-windows\MouseStabilizer.Windows.deps.json
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\bin\Release\net10.0-windows\MouseStabilizer.Windows.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\bin\Release\net10.0-windows\MouseStabilizer.Windows.pdb
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\bin\Release\net10.0-windows\MouseStabilizer.Core.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\bin\Release\net10.0-windows\MouseStabilizer.Core.pdb
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.csproj.AssemblyReference.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.AssemblyInfoInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.AssemblyInfo.cs
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.csproj.CoreCompileInputs.cache
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseSta.3417AC7C.Up2Date
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\refint\MouseStabilizer.Windows.dll
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\MouseStabilizer.Windows.pdb
+C:\Users\manue\Desktop\Health_Mouse\src\MouseStabilizer.Windows\obj\Release\net10.0-windows\ref\MouseStabilizer.Windows.dll
