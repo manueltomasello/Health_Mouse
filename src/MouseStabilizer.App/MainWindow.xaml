@@ -1,3 +1,22 @@
+<!--
+  Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+  Copyright (C) 2026 Manuel Tomasello
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
 <Window x:Class="MouseStabilizer.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -75,6 +94,15 @@
                         <Slider Minimum="20" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding SlowMotionGain, Mode=TwoWay}" />
                         <TextBlock Text="{Binding SlowMotionGain, StringFormat='Quando si mira il cursore si muove al {0:F0}% della mano (100% = disattivato)'}" Foreground="#5F6368" Margin="0,0,0,12" TextWrapping="Wrap" />
 
+                        <CheckBox Content="Anti-discinesia (movimenti irregolari da levodopa)" IsChecked="{Binding DyskinesiaAssist, Mode=TwoWay}" FontSize="15" Margin="0,0,0,4" />
+                        <TextBlock Text="Rallenta il cursore quando il movimento cambia direzione di continuo; i movimenti dritti restano veloci." Foreground="#5F6368" Margin="0,0,0,8" TextWrapping="Wrap" />
+                        <TextBlock Text="Velocità minima nei movimenti irregolari" FontWeight="SemiBold" />
+                        <Slider Minimum="10" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding DyskinesiaMinGain, Mode=TwoWay}" IsEnabled="{Binding DyskinesiaAssist}" />
+                        <TextBlock Text="{Binding DyskinesiaMinGain, StringFormat='{}{0:F0}% (più basso = più stabile ma più lento)'}" Foreground="#5F6368" Margin="0,0,0,12" />
+
+                        <CheckBox Content="Tremore severo (filtro più forte)" IsChecked="{Binding SevereTremorMode, Mode=TwoWay}" FontSize="15" Margin="0,0,0,4" />
+                        <TextBlock Text="Per tremori ampi. Attivata automaticamente dalla calibrazione se serve." Foreground="#5F6368" Margin="0,0,0,12" TextWrapping="Wrap" />
+
                         <CheckBox Content="Modalità Precisione" IsChecked="{Binding PrecisionMode, Mode=TwoWay}" FontSize="15" Margin="0,6,0,12" />
                         <CheckBox Content="Modalità Adattiva" IsChecked="{Binding AdaptiveMode, Mode=TwoWay}" FontSize="15" />
                     </StackPanel>
@@ -85,6 +113,7 @@
                         <StackPanel>
                             <TextBlock Text="Soglia dead zone (pixel)" FontWeight="SemiBold" />
                             <Slider Minimum="0.2" Maximum="6" TickFrequency="0.1" Value="{Binding DeadZonePixels, Mode=TwoWay}" />
+                            <CheckBox Content="Cancellatore adattivo del tremore" IsChecked="{Binding TremorCancellerEnabled, Mode=TwoWay}" FontSize="15" Margin="0,0,0,12" />
                             <TextBlock Text="Frequenza tremore iniziale (Hz)" FontWeight="SemiBold" />
                             <Slider Minimum="3" Maximum="9" TickFrequency="0.1" IsSnapToTickEnabled="True" Value="{Binding TremorFrequencyHz, Mode=TwoWay}" />
                             <TextBlock Text="{Binding TremorFrequencyHz, StringFormat={}{0:F1} Hz (in modalità adattiva viene affinata automaticamente)}" Foreground="#5F6368" Margin="0,0,0,12" />
@@ -100,8 +129,10 @@
                     <Button Content="Calibrazione" Command="{Binding CalibrateCommand}" Background="#E8F0FE" />
                     <Button Content="Test movimento" Command="{Binding TestMovementCommand}" />
                     <Button Content="Ripristina" Command="{Binding ResetCommand}" />
+                    <Button Content="{Binding RecordButtonText}" Command="{Binding RecordCommand}" />
                 </WrapPanel>
                 <TextBlock Text="{Binding CalibrationStatus}" FontSize="13" Foreground="#5F6368" Margin="0,10,0,0" />
+                <TextBlock Text="{Binding RecordingStatus}" FontSize="13" Foreground="#5F6368" Margin="0,4,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </ScrollViewer>
 
@@ -128,6 +159,8 @@
                             <Run Text=" · ±" />
                             <Run Text="{Binding TremorAmplitude, Mode=OneWay, StringFormat={}{0:F1} px}" />
                         </TextBlock>
+                        <TextBlock Text="Coerenza del movimento" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Coherence, StringFormat='{}{0:F0}% (bassa = movimento irregolare)'}" FontSize="18" Margin="0,4,0,14" />
                         <TextBlock Text="Velocità volontaria / taglio filtro" FontWeight="SemiBold" />
                         <TextBlock FontSize="18" Margin="0,4,0,0">
                             <Run Text="{Binding IntentSpeed, Mode=OneWay, StringFormat={}{0:F0} px/s}" />

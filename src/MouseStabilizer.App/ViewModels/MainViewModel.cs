@@ -1,3 +1,21 @@
+// Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+// Copyright (C) 2026 Manuel Tomasello
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -26,6 +44,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     private double _tremorAmplitude;
     private double _intentSpeed;
     private string _interceptStatus = "Non attivo";
+    private StreamWriter? _recording;
+    private DateTime _recordingStart;
+    private string _recordingStatus = "";
     private readonly ICursorController _cursor;
     private readonly RawMouseInputSource _rawMouse;
     private EmergencyHotKey? _hotKey;
@@ -60,6 +81,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         ResetCommand = new RelayCommand(ResetSettings);
         TestMovementCommand = new RelayCommand(StartTestMovement);
         CalibrateCommand = new RelayCommand(StartCalibration);
+        RecordCommand = new RelayCommand(ToggleRecording);
 
         _testTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _testTimer.Tick += TestTimerTick;
@@ -71,6 +93,40 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public RelayCommand ResetCommand { get; }
     public RelayCommand TestMovementCommand { get; }
     public RelayCommand CalibrateCommand { get; }
+    public RelayCommand RecordCommand { get; }
+
+    public string RecordingStatus
+    {
+        get => _recordingStatus;
+        private set { _recordingStatus = value; OnPropertyChanged(); }
+    }
+
+    public string RecordButtonText => _recording is null ? "Registra movimenti" : "Ferma registrazione";
+
+    /// <summary>
+    /// Salva i movimenti grezzi del mouse (tempo, delta X, delta Y) in Documenti\MouseStabilizer.
+    /// Servono per tarare il filtro sul tremore reale di un paziente.
+    /// </summary>
+    private void ToggleRecording()
+    {
+        if (_recording is null)
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "MouseStabilizer");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, $"registrazione_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            _recording = new StreamWriter(file);
+            _recording.WriteLine("t_ms,dx,dy");
+            _recordingStart = DateTime.UtcNow;
+            RecordingStatus = $"Registrazione in corso → {file}";
+        }
+        else
+        {
+            _recording.Dispose();
+            _recording = null;
+            RecordingStatus = $"Registrazione salvata ({(DateTime.UtcNow - _recordingStart).TotalSeconds:F0} s) in Documenti\\MouseStabilizer";
+        }
+        OnPropertyChanged(nameof(RecordButtonText));
+    }
 
     public bool Enabled
     {
@@ -199,6 +255,37 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         set { _settings.ClickFreezeMilliseconds = value; SaveAndNotify(); OnPropertyChanged(); }
     }
 
+    public bool DyskinesiaAssist
+    {
+        get => _settings.DyskinesiaAssist;
+        set { _settings.DyskinesiaAssist = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    public double DyskinesiaMinGain
+    {
+        get => _settings.DyskinesiaMinGainPercent;
+        set { _settings.DyskinesiaMinGainPercent = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    private double _coherence = 1;
+    public double Coherence
+    {
+        get => _coherence;
+        private set { _coherence = value; OnPropertyChanged(); }
+    }
+
+    public bool SevereTremorMode
+    {
+        get => _settings.SevereTremorMode;
+        set { _settings.SevereTremorMode = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    public bool TremorCancellerEnabled
+    {
+        get => _settings.TremorCancellerEnabled;
+        set { _settings.TremorCancellerEnabled = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
     public double SlowMotionGain
     {
         get => _settings.SlowMotionGainPercent;
@@ -230,6 +317,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             TremorHz = Math.Round(output.TremorHz, 1);
             TremorAmplitude = Math.Round(output.TremorAmplitude, 1);
             IntentSpeed = Math.Round(output.IntentSpeed, 0);
+            Coherence = Math.Round(output.Coherence * 100, 0);
             FilterState = output.State switch
             {
                 MouseStabilizer.Core.Models.FilterState.Stationary => "Fermo (tremore bloccato)",
@@ -261,6 +349,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         double magnitude = Math.Sqrt(frame.DeltaX * frame.DeltaX + frame.DeltaY * frame.DeltaY);
         _rawSinceLastX += frame.DeltaX;
         _rawSinceLastY += frame.DeltaY;
+        _recording?.WriteLine(FormattableString.Invariant($"{frame.TimestampMilliseconds},{frame.DeltaX},{frame.DeltaY}"));
 
         if (!_interceptor.IsRunning)
         {
@@ -340,6 +429,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
                 // Tremore ampio → filtro più forte
                 _settings.StabilizationPercent = Math.Clamp(
                     Math.Max(_settings.StabilizationPercent, 40 + tremor.AmplitudePixels * 3), 20, 90);
+                // Tremore ampio → filtro del 4° ordine
+                _settings.SevereTremorMode = tremor.AmplitudePixels >= 15;
             }
             _engine.Reset();
             SaveAndNotify();
@@ -349,6 +440,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(DeadZonePixels));
             OnPropertyChanged(nameof(Stabilization));
             OnPropertyChanged(nameof(TremorFrequencyHz));
+            OnPropertyChanged(nameof(SevereTremorMode));
         }
     }
 
@@ -391,6 +483,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings.MaxCutoffHz = source.MaxCutoffHz;
         _settings.ClickFreezeMilliseconds = source.ClickFreezeMilliseconds;
         _settings.SlowMotionGainPercent = source.SlowMotionGainPercent;
+        _settings.TremorCancellerEnabled = source.TremorCancellerEnabled;
+        _settings.SevereTremorMode = source.SevereTremorMode;
+        _settings.DyskinesiaAssist = source.DyskinesiaAssist;
+        _settings.DyskinesiaMinGainPercent = source.DyskinesiaMinGainPercent;
         _settings.InterceptPhysicalMovement = source.InterceptPhysicalMovement;
     }
 
@@ -406,6 +502,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(TremorFrequencyHz));
         OnPropertyChanged(nameof(ClickFreezeMilliseconds));
         OnPropertyChanged(nameof(SlowMotionGain));
+        OnPropertyChanged(nameof(SevereTremorMode));
+        OnPropertyChanged(nameof(TremorCancellerEnabled));
+        OnPropertyChanged(nameof(DyskinesiaAssist));
+        OnPropertyChanged(nameof(DyskinesiaMinGain));
         UpdateInterceptor();
     }
 
@@ -422,6 +522,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _testTimer.Stop();
         _calibrationTimer.Stop();
         _interceptor.Dispose();
+        _recording?.Dispose();
         _rawMouse.Stop();
         _hotKey?.Dispose();
         GC.SuppressFinalize(this);

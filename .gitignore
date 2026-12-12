@@ -1,0 +1,26 @@
+# Build output di .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userprefs
+TestResults/
+packages/
+
+# Driver (WDK)
+x64/
+ARM64/
+Debug/
+Release/
+*.sys
+*.cer
+*.pfx
+
+# Python
+__pycache__/
+*.pyc
+
+# Registrazioni di movimenti (possono contenere dati di pazienti)
+registrazione_*.csv
+registrazione_*_filtrato.png

@@ -1,3 +1,21 @@
+// Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+// Copyright (C) 2026 Manuel Tomasello
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using MouseStabilizer.Core.Interfaces;
 using MouseStabilizer.Core.Models;
 
@@ -8,23 +26,27 @@ namespace MouseStabilizer.Core.Algorithms;
 /// (spostamento netto, banda sotto ~2 Hz) lavorando sulla POSIZIONE virtuale della mano.
 ///
 /// Pipeline (per ogni tick di uscita, ~250 Hz):
+///  0. Cancellatore adattivo BMFLC (TremorCanceller): stima il tremore 3-9 Hz e lo sottrae
+///     senza ritardo; tutto il resto lavora sulla posizione "ripulita".
 ///  1. Posizione grezza R = somma dei delta fisici (bloccati a monte, non arrivano a Windows).
 ///  2. Finestra lunga esattamente un periodo di tremore T:
 ///     - velocità d'intenzione = (R(t) - R(t-T)) / T  → ~0 per un'oscillazione pura;
 ///     - posizione media sulla finestra                → annulla il tremore (filtro a pettine).
 ///     Quando si mira si usa la media, quando ci si sposta veloci si passa gradualmente al grezzo.
-///  3. Passa-basso del 2° ordine con frequenza di taglio adattiva alla velocità.
+///  3. Passa-basso del 2° ordine (4° in modalità tremore severo) con taglio adattivo alla velocità.
 ///  4. Blocco da fermo con isteresi (raggio proporzionale all'ampiezza del tremore).
 ///  5. "Gioco" in uscita mentre si mira: il cursore non torna mai indietro per un residuo.
 ///  6. Guadagno variabile: nei movimenti lenti il cursore si muove meno della mano (precisione),
 ///     nei movimenti veloci 1:1.
-///  7. Congelamento al click e stima online della frequenza del tremore (solo a mano non in movimento).
+///  7. Anti-discinesia: il guadagno scende quando la direzione del movimento è incoerente.
+///  8. Congelamento al click e stima online della frequenza del tremore (solo a mano non in movimento).
 /// </summary>
 public sealed class TremorSuppressionFilter : IMotionFilter
 {
     private const int HistoryCapacity = 2048;
     private const double MinTremorHz = 3.0;
     private const double MaxTremorHz = 9.0;
+    private const double DyskinesiaWindowSeconds = 0.3;
 
     private readonly MotionSettings _settings;
 
@@ -46,8 +68,15 @@ public sealed class TremorSuppressionFilter : IMotionFilter
     private double _backlashX, _backlashY;
     private double _lastBacklashX, _lastBacklashY;
     private double _cursorX, _cursorY;
+
+    // Anti-discinesia: coerenza della direzione del movimento
+    private double _meanVx, _meanVy, _meanSpeed;
+    private double _coherence = 1;
     private readonly OnePole _pos1X = new(), _pos1Y = new();
     private readonly OnePole _pos2X = new(), _pos2Y = new();
+    private readonly OnePole _pos1bX = new(), _pos1bY = new();   // 4° ordine (tremore severo)
+    private readonly OnePole _pos2bX = new(), _pos2bY = new();
+    private readonly TremorCanceller _canceller = new();
 
     private bool _initialized;
     private double _lastT;
@@ -85,8 +114,12 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         _histSumX = _histSumY = 0;
         _velX.Reset(); _velY.Reset();
         _residualBiasX.Reset(0); _residualBiasY.Reset(0);
+        _meanVx = _meanVy = _meanSpeed = 0;
+        _coherence = 1;
         _pos1X.Reset(); _pos1Y.Reset();
         _pos2X.Reset(); _pos2Y.Reset();
+        _pos1bX.Reset(); _pos1bY.Reset();
+        _pos2bX.Reset(); _pos2bY.Reset();
         _initialized = false;
         _holding = false;
         _freezeUntil = double.NegativeInfinity;
@@ -136,7 +169,21 @@ public sealed class TremorSuppressionFilter : IMotionFilter
 
         double dt = Math.Clamp(timeSeconds - _lastT, 1e-4, 0.05);
         _lastT = timeSeconds;
-        AddHistory(timeSeconds, _rawX, _rawY);
+
+        // 0) Cancellatore adattivo: sottrae la stima del tremore senza ritardo
+        double cleanX = _rawX, cleanY = _rawY;
+        bool cancellerOn = _settings.TremorCancellerEnabled;
+        if (cancellerOn)
+        {
+            var (tremorX, tremorY) = _canceller.Step(_rawX, _rawY, dt);
+            cleanX -= tremorX;
+            cleanY -= tremorY;
+
+            if (_settings.AdaptiveMode && _canceller.DominantFrequency is double f && _canceller.Adaptation > 0.5)
+                _tremorHz += (Math.Clamp(f, MinTremorHz, MaxTremorHz) - _tremorHz) * (dt / (dt + 1.0));
+        }
+
+        AddHistory(timeSeconds, cleanX, cleanY);
 
         // 1) Finestra lunga un periodo di tremore: velocità d'intenzione e posizione media.
         //    La media su esattamente un periodo annulla l'oscillazione del tremore.
@@ -144,8 +191,8 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         while (_histCount > 2 && HistT(1) <= timeSeconds - period)
             RemoveOldestHistory();
         double span = Math.Max(timeSeconds - HistT(0), dt);
-        double vx = _velX.Step((_rawX - HistX(0)) / span, 2.5, dt);
-        double vy = _velY.Step((_rawY - HistY(0)) / span, 2.5, dt);
+        double vx = _velX.Step((cleanX - HistX(0)) / span, 2.5, dt);
+        double vy = _velY.Step((cleanY - HistY(0)) / span, 2.5, dt);
         double speed = Math.Sqrt(vx * vx + vy * vy);
         double meanX = _histSumX / _histCount;
         double meanY = _histSumY / _histCount;
@@ -156,8 +203,8 @@ public sealed class TremorSuppressionFilter : IMotionFilter
 
         // 0 = sto mirando (uso la media che annulla il tremore), 1 = mi sto spostando (uso il grezzo, meno ritardo)
         double reaching = SmoothStep(holdSpeed, 6 * releaseSpeed, speed);
-        double inputX = meanX + (_rawX - meanX) * reaching;
-        double inputY = meanY + (_rawY - meanY) * reaching;
+        double inputX = meanX + (cleanX - meanX) * reaching;
+        double inputY = meanY + (cleanY - meanY) * reaching;
 
         // 2) Passa-basso del 2° ordine con frequenza di taglio adattiva
         double cutoff = MinCutoffHz() + SpeedToCutoffGain() * speed;
@@ -166,6 +213,12 @@ public sealed class TremorSuppressionFilter : IMotionFilter
 
         double p1x = _pos1X.Step(inputX, cutoff, dt);
         double p1y = _pos1Y.Step(inputY, cutoff, dt);
+        bool fourthOrder = _settings.SevereTremorMode;
+        if (fourthOrder)
+        {
+            p1x = _pos1bX.Step(p1x, cutoff, dt);
+            p1y = _pos1bY.Step(p1y, cutoff, dt);
+        }
 
         // 3) Blocco da fermo con isteresi; il raggio cresce con l'ampiezza del tremore misurata
         double tremorAmplitude = EstimatedTremorAmplitude;
@@ -189,13 +242,20 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         {
             _pos2X.Step(p1x, cutoff, dt);
             _pos2Y.Step(p1y, cutoff, dt);
+            if (fourthOrder)
+            {
+                _pos2bX.Step(_pos2X.Value, cutoff, dt);
+                _pos2bY.Step(_pos2Y.Value, cutoff, dt);
+            }
         }
+        double filteredX = fourthOrder ? _pos2bX.Value : _pos2X.Value;
+        double filteredY = fourthOrder ? _pos2bY.Value : _pos2Y.Value;
 
         // 4) Gioco meccanico ("backlash") mentre si mira: il cursore si muove solo quando la
         //    posizione filtrata si allontana di più di B px, quindi non torna mai indietro per un residuo.
         double backlash = (0.6 + 0.08 * tremorAmplitude) * (1 - reaching);
-        double ex = _pos2X.Value - _backlashX;
-        double ey = _pos2Y.Value - _backlashY;
+        double ex = filteredX - _backlashX;
+        double ey = filteredY - _backlashY;
         double gap = Distance(ex, ey);
         if (gap > backlash)
         {
@@ -207,12 +267,32 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         // 5) Guadagno variabile: lento = cursore più fine, veloce = 1:1
         double slowGain = Math.Clamp(_settings.SlowMotionGainPercent / 100d, 0.1, 1);
         double gain = slowGain + (1 - slowGain) * SmoothStep(holdSpeed, 8 * releaseSpeed, speed);
-        _cursorX += (_backlashX - _lastBacklashX) * gain;
-        _cursorY += (_backlashY - _lastBacklashY) * gain;
+        double stepX = (_backlashX - _lastBacklashX) * gain;
+        double stepY = (_backlashY - _lastBacklashY) * gain;
+
+        // 6) Anti-discinesia (stile "Angle Mouse", Wobbrock et al. 2009): la discinesia coreica
+        //    è irregolare e cambia direzione di continuo, il movimento voluto va dritto al bersaglio.
+        //    Coerenza = |media dei vettori velocità| / media delle velocità su ~0,3 s (1 = dritto).
+        //    Se il movimento è incoerente il guadagno scende, e i movimenti involontari spostano poco il cursore.
+        if (_settings.DyskinesiaAssist)
+        {
+            double k = dt / (dt + DyskinesiaWindowSeconds);
+            _meanVx += (vx - _meanVx) * k;
+            _meanVy += (vy - _meanVy) * k;
+            _meanSpeed += (speed - _meanSpeed) * k;
+            _coherence = Math.Sqrt(_meanVx * _meanVx + _meanVy * _meanVy) / Math.Max(_meanSpeed, 1e-6);
+            double minGain = Math.Clamp(_settings.DyskinesiaMinGainPercent / 100d, 0.05, 1);
+            double dyskinesiaGain = minGain + (1 - minGain) * SmoothStep(0.7, 0.95, _coherence);
+            stepX *= dyskinesiaGain;
+            stepY *= dyskinesiaGain;
+        }
+
+        _cursorX += stepX;
+        _cursorY += stepY;
         _lastBacklashX = _backlashX;
         _lastBacklashY = _backlashY;
 
-        // 6) Stima della frequenza del tremore: solo quando non c'è un movimento volontario
+        // 7) Stima della frequenza del tremore: solo quando non c'è un movimento volontario
         if (speed > releaseSpeed)
         {
             _crossings.Clear();
@@ -220,11 +300,12 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         }
         else
         {
-            double residualX = _rawX - meanX;
-            double residualY = _rawY - meanY;
+            double residualX = cleanX - meanX;
+            double residualY = cleanY - meanY;
             residualX -= _residualBiasX.Step(residualX, 1.0, dt);
             residualY -= _residualBiasY.Step(residualY, 1.0, dt);
-            EstimateTremor(residualX, residualY, timeSeconds, dt);
+            // Con il cancellatore attivo la frequenza arriva dai suoi pesi; qui solo l'ampiezza residua
+            EstimateTremor(residualX, residualY, timeSeconds, dt, updateFrequency: !cancellerOn);
         }
 
         FilterState state = frozen || _holding
@@ -232,8 +313,12 @@ public sealed class TremorSuppressionFilter : IMotionFilter
             : speed > releaseSpeed ? FilterState.Tracking : FilterState.Filtering;
 
         return new TremorFilterOutput(_cursorX, _cursorY, speed, cutoff, _tremorHz,
-            EstimatedTremorAmplitude, state);
+            DisplayedTremorAmplitude, state, _coherence);
     }
+
+    /// <summary>Ampiezza del tremore da mostrare: quella vera (cancellatore) o il residuo.</summary>
+    private double DisplayedTremorAmplitude =>
+        _settings.TremorCancellerEnabled ? _canceller.Amplitude : EstimatedTremorAmplitude;
 
     /// <summary>
     /// Limita la posizione del cursore (relativa all'origine), es. ai bordi dello schermo,
@@ -260,7 +345,7 @@ public sealed class TremorSuppressionFilter : IMotionFilter
         return new FilterResult(dx, dy, originalMagnitude, Distance(dx, dy), output.HoldThresholdHint(), output.State);
     }
 
-    private void EstimateTremor(double residualX, double residualY, double t, double dt)
+    private void EstimateTremor(double residualX, double residualY, double t, double dt, bool updateFrequency)
     {
         // Asse dominante scelto sull'ampiezza media (non istante per istante,
         // altrimenti il passaggio X↔Y produce falsi attraversamenti dello zero).
@@ -300,6 +385,9 @@ public sealed class TremorSuppressionFilter : IMotionFilter
             return;
         }
 
+        if (!updateFrequency)
+            return;
+
         if (_crossings.Count >= 6)
         {
             double duration = _lastCrossing - _crossings.Peek();
@@ -316,6 +404,9 @@ public sealed class TremorSuppressionFilter : IMotionFilter
     {
         _pos1X.Reset(x); _pos1Y.Reset(y);
         _pos2X.Reset(x); _pos2Y.Reset(y);
+        _pos1bX.Reset(x); _pos1bY.Reset(y);
+        _pos2bX.Reset(x); _pos2bY.Reset(y);
+        _canceller.Reset(x, y);
         _velX.Reset(0); _velY.Reset(0);
         _backlashX = _lastBacklashX = _cursorX = x;
         _backlashY = _lastBacklashY = _cursorY = y;

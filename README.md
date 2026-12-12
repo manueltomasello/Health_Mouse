@@ -79,3 +79,20 @@ Raw Input resta attivo solo per diagnostica e calibrazione.
 - Logging tecnico non ancora esposto come file dedicato.
 
 Questi limiti sono intenzionali: il progetto privilegia un comportamento testabile e sicuro, senza fingere che `SendInput` possa sostituire un sistema di intercezione mouse affidabile.
+
+## Filtro anti-discinesia
+
+La discinesia indotta da levodopa (movimenti coreici, irregolari, 1-3 Hz) si sovrappone in frequenza ai movimenti volontari, quindi non può essere sottratta come il tremore. Il filtro valuta invece la **coerenza della direzione** del movimento (stile *Angle Mouse*, Wobbrock et al., 2009): quando la direzione cambia di continuo il cursore rallenta, mentre nei movimenti dritti verso un bersaglio resta veloce. La simulazione a ciclo chiuso è in `tools/dyskinesia_sim.py`.
+
+## Avvertenze
+
+Mouse Stabilizer è un ausilio software sperimentale per l'uso del computer. **Non è un dispositivo medico**, non fa diagnosi e non sostituisce la valutazione e la terapia del neurologo.
+
+Le registrazioni create con "Registra movimenti" possono contenere dati sanitari di una persona: non pubblicarle senza consenso (sono escluse dal repository tramite `.gitignore`).
+
+## Licenza
+
+Copyright (C) 2026 Manuel Tomasello
+
+Questo programma è software libero, distribuito secondo i termini della **GNU General Public License versione 3 o successiva** (`GPL-3.0-or-later`). Il testo completo è nel file `LICENSE`. Il programma è distribuito SENZA ALCUNA GARANZIA.
+

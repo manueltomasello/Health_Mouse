@@ -1,3 +1,21 @@
+// Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+// Copyright (C) 2026 Manuel Tomasello
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace MouseStabilizer.Core.Models;
 
 public sealed class MotionSettings
@@ -21,6 +39,24 @@ public sealed class MotionSettings
 
     /// <summary>Frequenza di taglio massima durante i movimenti veloci (Hz).</summary>
     public double MaxCutoffHz { get; set; } = 4.0;
+
+    /// <summary>Cancellatore adattivo del tremore (BMFLC) prima del filtro. Consigliato sempre attivo.</summary>
+    public bool TremorCancellerEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Modalità tremore severo: filtro del 4° ordine. Più stabile con tremori ampi (&gt; ~15 px),
+    /// circa 50-90 ms di ritardo in più all'avvio dei movimenti. La calibrazione la attiva da sola.
+    /// </summary>
+    public bool SevereTremorMode { get; set; } = false;
+
+    /// <summary>
+    /// Anti-discinesia: abbassa la velocità del cursore quando il movimento cambia direzione
+    /// in modo incoerente (movimenti coreici da levodopa), lasciandola piena nei movimenti dritti.
+    /// </summary>
+    public bool DyskinesiaAssist { get; set; } = true;
+
+    /// <summary>Guadagno minimo (%) applicato ai movimenti del tutto incoerenti.</summary>
+    public double DyskinesiaMinGainPercent { get; set; } = 30;
 
     /// <summary>
     /// Guadagno nei movimenti lenti (precisione), in percentuale del movimento della mano.

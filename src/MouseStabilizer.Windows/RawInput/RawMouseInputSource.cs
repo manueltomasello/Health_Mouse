@@ -1,3 +1,21 @@
+// Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+// Copyright (C) 2026 Manuel Tomasello
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using MouseStabilizer.Core.Interfaces;
@@ -99,7 +117,7 @@ public sealed class RawMouseInputSource : IRawMouseSource
                 MotionReceived?.Invoke(this, new MotionFrame(
                     input.mouse.lLastX,
                     input.mouse.lLastY,
-                    Environment.TickCount64));
+                    (long)(System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency)));
                 }
             }
         }

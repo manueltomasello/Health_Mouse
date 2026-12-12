@@ -1,3 +1,21 @@
+// Mouse Stabilizer - tremor and dyskinesia filter for mouse input on Windows
+// Copyright (C) 2026 Manuel Tomasello
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using MouseStabilizer.Core.Algorithms;
 using MouseStabilizer.Core.Models;
 
@@ -86,6 +104,105 @@ public sealed class TremorSuppressionFilterTests
         }
         Assert.Equal(0, reversals);
         Assert.True(outX[^1] - outX[0] > 5, "L'avvicinamento lento deve comunque muovere il cursore");
+    }
+
+    [Theory]
+    [InlineData(40, 1)]
+    [InlineData(60, 2)]
+    [InlineData(60, 3)]
+    public void SevereIrregularTremor_IsControlled(double amplitude, int seed)
+    {
+        // Tremore severo: frequenza che vaga tra 3,5 e 7 Hz, ampiezza modulata, 2a armonica, assi accoppiati
+        var settings = new MotionSettings { Enabled = true, SevereTremorMode = true, TremorFrequencyHz = 5.0 };
+        var filter = new TremorSuppressionFilter(settings);
+        var random = new Random(seed);
+        double dt = 1.0 / 250, phase = 0, hz = 4.8, a = amplitude, prevX = 0, prevY = 0;
+        var stillX = new List<double>();
+        var stillY = new List<double>();
+        var rawStill = new List<double>();
+        var slowX = new List<double>();
+
+        for (int i = 0; i < 250 * 6; i++)
+        {
+            double t = i * dt;
+            hz = Math.Clamp(hz + Gaussian(random) * 0.05, 3.5, 7.0);
+            a = Math.Clamp(a + Gaussian(random) * amplitude * 0.02, 0.4 * amplitude, 1.6 * amplitude);
+            phase += 2 * Math.PI * hz * dt + Gaussian(random) * 0.04;
+            double wave = Math.Sin(phase) + 0.3 * Math.Sin(2 * phase + 0.7);
+            double x = MinJerk(t, 3, 2.0, 30) + a * wave + Gaussian(random) * 0.5;
+            double y = 0.6 * a * Math.Sin(phase + 1.0 + 0.4 * Math.Sin(0.5 * t));
+            double dx = Math.Round(x - prevX), dy = Math.Round(y - prevY);
+            prevX += dx; prevY += dy;
+
+            filter.PushRawDelta(dx, dy, t);
+            var output = filter.Update(t);
+            if (t is > 1 and < 3) { stillX.Add(output.X); stillY.Add(output.Y); rawStill.Add(prevX); }
+            if (t is > 3 and < 5.5) slowX.Add(output.X);
+        }
+
+        double rawRange = rawStill.Max() - rawStill.Min();
+        double stillRange = Math.Max(stillX.Max() - stillX.Min(), stillY.Max() - stillY.Min());
+        Assert.True(stillRange < 10, $"Mano ferma: cursore {stillRange:F1} px (tremore grezzo {rawRange:F0} px)");
+
+        int reversals = 0, lastSign = 0;
+        for (int i = 1; i < slowX.Count; i++)
+        {
+            double step = slowX[i] - slowX[i - 1];
+            if (Math.Abs(step) < 0.05) continue;
+            int sign = Math.Sign(step);
+            if (lastSign != 0 && sign != lastSign) reversals++;
+            lastSign = sign;
+        }
+        Assert.True(reversals <= 4, $"Inversioni durante la mira: {reversals}");
+        // Con tremore severo + precisione + anti-discinesia il cursore avanza piano (~1/5 della mano), ma avanza
+        Assert.True(slowX[^1] - slowX[0] > 2, "L'avvicinamento lento deve muovere il cursore");
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Dyskinesia_ErraticMovementIsSlowedStraightIsNot(int seed)
+    {
+        double straight = TravelRatio(erratic: false, seed);
+        double erratic = TravelRatio(erratic: true, seed);
+        Assert.True(straight > 0.75, $"Movimento dritto: il cursore percorre {straight:P0} della mano");
+        Assert.True(erratic < 0.6 && erratic < straight * 0.7,
+            $"Movimento erratico: {erratic:P0} (dritto {straight:P0})");
+    }
+
+    /// <summary>Rapporto tra strada percorsa dal cursore e dalla mano a 250 px/s.</summary>
+    private static double TravelRatio(bool erratic, int seed)
+    {
+        var settings = new MotionSettings { Enabled = true, DyskinesiaAssist = true, SlowMotionGainPercent = 100 };
+        var filter = new TremorSuppressionFilter(settings);
+        var random = new Random(seed);
+        double dt = 0.004, handX = 0, handY = 0, prevX = 0, prevY = 0, angle = 0.3;
+        double cursorTravel = 0, handTravel = 0, lastOutX = 0, lastOutY = 0, lastHandX = 0, lastHandY = 0;
+
+        for (int i = 0; i < (int)(3 / dt); i++)
+        {
+            double t = i * dt;
+            if (t > 1.0)
+            {
+                if (erratic)
+                    angle += Gaussian(random) * 0.35; // direzione che cambia di continuo (corea)
+                handX += 250 * Math.Cos(angle) * dt;
+                handY += 250 * Math.Sin(angle) * dt;
+            }
+            double dx = Math.Round(handX - prevX), dy = Math.Round(handY - prevY);
+            prevX += dx; prevY += dy;
+            filter.PushRawDelta(dx, dy, t);
+            var output = filter.Update(t);
+            if (t > 1.0)
+            {
+                cursorTravel += Math.Sqrt(Math.Pow(output.X - lastOutX, 2) + Math.Pow(output.Y - lastOutY, 2));
+                handTravel += Math.Sqrt(Math.Pow(prevX - lastHandX, 2) + Math.Pow(prevY - lastHandY, 2));
+            }
+            lastOutX = output.X; lastOutY = output.Y;
+            lastHandX = prevX; lastHandY = prevY;
+        }
+        return cursorTravel / handTravel;
     }
 
     [Fact]
