@@ -37,13 +37,27 @@ Il progetto prevede un profilo iniziale persistente, caricato all'avvio e ripris
 
 ## Strategia di input
 
-Il prototipo registra i mouse tramite Windows Raw Input con `RIDEV_INPUTSINK`, analizza i delta relativi e trasferisce i movimenti filtrati con `SendInput`. Gli output del programma hanno un `dwExtraInfo` dedicato, quindi possono essere riconosciuti e ignorati quando ricevuti dal proprio lettore Raw Input.
+1. **Intercettazione** (`MouseStabilizer.Windows/Hooks/LowLevelMouseInterceptor.cs`): un hook `WH_MOUSE_LL` blocca il movimento fisico prima che arrivi a Windows (il callback restituisce 1). Click e rotella passano invariati.
+2. **Filtro** (`MouseStabilizer.Core/Algorithms/TremorSuppressionFilter.cs`): lavora sulla posizione virtuale della mano e separa le componenti per frequenza:
+   - velocità d'intenzione = spostamento netto su una finestra lunga **un periodo di tremore** (annulla l'oscillazione a 4-6 Hz, lascia passare subito lo spostamento in una direzione);
+   - passa-basso del 2° ordine con taglio adattivo: basso quando si mira (tremore soppresso), più alto quando il braccio si sposta davvero (poco ritardo);
+   - blocco del cursore da fermo con isteresi e congelamento di 150 ms al click;
+   - stima online di frequenza e ampiezza del tremore.
+3. **Uscita**: un thread a 250 Hz posiziona il cursore sulla posizione filtrata con `SetCursorPos`.
 
-### Limite importante
+Raw Input resta attivo solo per diagnostica e calibrazione.
 
-Raw Input non costituisce un sistema di blocco dell'input originale. Windows può continuare ad applicare il movimento fisico mentre l'applicazione invia il movimento filtrato, causando potenzialmente un doppio effetto. Inoltre un hook utente di basso livello non garantisce la soppressione dei movimenti del mouse.
+### Sicurezza
 
-Una soppressione affidabile richiede una soluzione driver-level, come un filtro mouse HID, o una modifica documentata del percorso di acquisizione/supporto hardware. Questa implementazione non installa né richiede un driver firmato.
+- Se il thread di uscita si blocca per più di 250 ms, l'hook lascia passare il movimento normale.
+- `Ctrl+Alt+F9`, la chiusura dell'app o un crash rimuovono l'hook: il mouse torna subito normale.
+- Gli eventi iniettati (desktop remoto, tastiere virtuali, altri software) non vengono toccati.
+
+### Limiti
+
+- Un processo non elevato non intercetta il mouse sopra finestre eseguite come amministratore: lì il tremore passa. Per coprirle, avviare l'app come amministratore o firmarla con `uiAccess`.
+- Giochi e software CAD che leggono il mouse in Raw Input vedono il movimento grezzo. Per questi casi serve il filtro HID in `drivers/`.
+- La simulazione di riferimento è in `tools/tremor_sim.py` (grafico in `tools/simulazione_filtro.png`).
 
 ## Funzionalità presenti
 
@@ -59,7 +73,7 @@ Una soppressione affidabile richiede una soluzione driver-level, come un filtro 
 
 ## Limiti residui
 
-- Nessuna soppressione kernel-level dell'input originale.
+- Soppressione in user mode (hook LL), non kernel-level: vedi Limiti.
 - Il rilascio della soluzione non installa un certificato/driver HID.
 - La calibrazione stima parametri operativi e non formula diagnosi mediche.
 - Logging tecnico non ancora esposto come file dedicato.

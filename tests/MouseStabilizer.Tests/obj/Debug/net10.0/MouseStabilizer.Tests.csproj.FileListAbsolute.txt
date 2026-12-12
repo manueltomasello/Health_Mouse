@@ -100,3 +100,4 @@ C:\Users\manue\Desktop\Health_Mouse\tests\MouseStabilizer.Tests\obj\Debug\net10.
 C:\Users\manue\Desktop\Health_Mouse\tests\MouseStabilizer.Tests\obj\Debug\net10.0\MouseStabilizer.Tests.pdb
 C:\Users\manue\Desktop\Health_Mouse\tests\MouseStabilizer.Tests\obj\Debug\net10.0\MouseStabilizer.Tests.genruntimeconfig.cache
 C:\Users\manue\Desktop\Health_Mouse\tests\MouseStabilizer.Tests\obj\Debug\net10.0\ref\MouseStabilizer.Tests.dll
+C:\Users\manue\Desktop\Health_Mouse\tests\MouseStabilizer.Tests\obj\Debug\net10.0\MouseStabilizer.Tests.sourcelink.json

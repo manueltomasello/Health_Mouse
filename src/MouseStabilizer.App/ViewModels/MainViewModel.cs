@@ -16,7 +16,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
 {
     private readonly SettingsStore _store;
     private readonly MotionSettings _settings;
-    private readonly MotionFilterEngine _engine;
+    private readonly TremorSuppressionFilter _engine;
+    private readonly LowLevelMouseInterceptor _interceptor;
+    private readonly List<(double T, double X, double Y)> _stationaryTrace = new();
+    private double _traceX, _traceY;
+    private double _rawSinceLastX, _rawSinceLastY;
+    private double _lastOutputX, _lastOutputY;
+    private double _tremorHz;
+    private double _tremorAmplitude;
+    private double _intentSpeed;
+    private string _interceptStatus = "Non attivo";
     private readonly ICursorController _cursor;
     private readonly RawMouseInputSource _rawMouse;
     private EmergencyHotKey? _hotKey;
@@ -38,7 +47,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _store = new SettingsStore();
         _settings = _store.Load();
-        _engine = new MotionFilterEngine(_settings);
+        _engine = new TremorSuppressionFilter(_settings);
+        _interceptor = new LowLevelMouseInterceptor(_engine);
+        _interceptor.Diagnostics += OnFilterDiagnostics;
+        _interceptor.Failed += (_, message) =>
+            Application.Current?.Dispatcher.InvokeAsync(() => InterceptStatus = message);
         _cursor = new SendInputCursorController();
         _rawMouse = new RawMouseInputSource();
         _rawMouse.MotionReceived += OnMotionReceived;
@@ -62,7 +75,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     public bool Enabled
     {
         get => _settings.Enabled;
-        set { _settings.Enabled = value; SaveAndNotify(); OnPropertyChanged(); }
+        set { _settings.Enabled = value; SaveAndNotify(); OnPropertyChanged(); UpdateInterceptor(); }
     }
 
     public double Stabilization
@@ -132,9 +145,99 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotKey.Activated += (_, _) =>
         {
             Enabled = false;
+            _interceptor.Stop();
             _cursor.Stop();
             FilterState = "Disattivato";
+            InterceptStatus = "Fermato con Ctrl+Alt+F9";
         };
+        UpdateInterceptor();
+    }
+
+    /// <summary>Avvia/ferma l'intercettazione reale del mouse in base alle impostazioni.</summary>
+    private void UpdateInterceptor()
+    {
+        if (_settings.Enabled && _settings.InterceptPhysicalMovement)
+        {
+            if (!_interceptor.IsRunning)
+                _interceptor.Start();
+            InterceptStatus = "Attivo: il tremore viene bloccato prima di Windows";
+        }
+        else
+        {
+            _interceptor.Stop();
+            InterceptStatus = _settings.Enabled ? "Solo diagnostica" : "Non attivo";
+        }
+    }
+
+    public string InterceptStatus
+    {
+        get => _interceptStatus;
+        private set { _interceptStatus = value; OnPropertyChanged(); }
+    }
+
+    public double TremorHz
+    {
+        get => _tremorHz;
+        private set { _tremorHz = value; OnPropertyChanged(); }
+    }
+
+    public double TremorAmplitude
+    {
+        get => _tremorAmplitude;
+        private set { _tremorAmplitude = value; OnPropertyChanged(); }
+    }
+
+    public double IntentSpeed
+    {
+        get => _intentSpeed;
+        private set { _intentSpeed = value; OnPropertyChanged(); }
+    }
+
+    public double ClickFreezeMilliseconds
+    {
+        get => _settings.ClickFreezeMilliseconds;
+        set { _settings.ClickFreezeMilliseconds = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    public double SlowMotionGain
+    {
+        get => _settings.SlowMotionGainPercent;
+        set { _settings.SlowMotionGainPercent = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    public double TremorFrequencyHz
+    {
+        get => _settings.TremorFrequencyHz;
+        set { _settings.TremorFrequencyHz = value; SaveAndNotify(); OnPropertyChanged(); }
+    }
+
+    // Diagnostica dal thread di uscita (~20 Hz) → thread UI
+    private void OnFilterDiagnostics(object? sender, TremorFilterOutput output)
+    {
+        Application.Current?.Dispatcher.InvokeAsync(() =>
+        {
+            double outDx = output.X - _lastOutputX;
+            double outDy = output.Y - _lastOutputY;
+            _lastOutputX = output.X;
+            _lastOutputY = output.Y;
+
+            OriginalMagnitude = Math.Round(Math.Sqrt(_rawSinceLastX * _rawSinceLastX + _rawSinceLastY * _rawSinceLastY), 1);
+            _rawSinceLastX = _rawSinceLastY = 0;
+            // Un salto grande = risincronizzazione (cursore spostato da altri): non mostrarlo
+            double moved = Math.Sqrt(outDx * outDx + outDy * outDy);
+            FilteredMagnitude = moved > 500 ? 0 : Math.Round(moved, 1);
+            AppliedThreshold = Math.Round(output.CutoffHz, 1);
+            TremorHz = Math.Round(output.TremorHz, 1);
+            TremorAmplitude = Math.Round(output.TremorAmplitude, 1);
+            IntentSpeed = Math.Round(output.IntentSpeed, 0);
+            FilterState = output.State switch
+            {
+                MouseStabilizer.Core.Models.FilterState.Stationary => "Fermo (tremore bloccato)",
+                MouseStabilizer.Core.Models.FilterState.Filtering => "Filtraggio",
+                MouseStabilizer.Core.Models.FilterState.Tracking => "Movimento volontario",
+                _ => "Calibrazione"
+            };
+        });
     }
 
     public void ProcessWindowMessage(int message, IntPtr wParam)
@@ -142,31 +245,42 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _hotKey?.ProcessMessage(message, wParam);
     }
 
+    public void StopUserModeCorrection()
+    {
+        Enabled = false;
+        _interceptor.Stop();
+        _cursor.Stop();
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     private void OnMotionReceived(object? sender, MotionFrame frame)
     {
-        var result = _engine.Process(frame);
-        OriginalMagnitude = Math.Round(result.OriginalMagnitude, 1);
-        FilteredMagnitude = Math.Round(result.FilteredMagnitude, 1);
-        AppliedThreshold = Math.Round(result.AppliedThreshold, 1);
-        FilterState = result.State switch
-        {
-            MouseStabilizer.Core.Models.FilterState.Stationary => "Fermo",
-            MouseStabilizer.Core.Models.FilterState.Filtering => "Filtraggio",
-            MouseStabilizer.Core.Models.FilterState.Tracking => "Movimento",
-            _ => "Calibrazione"
-        };
+        // Raw Input riceve i delta fisici anche quando l'hook li blocca:
+        // li usiamo solo per la diagnostica e la calibrazione.
+        double magnitude = Math.Sqrt(frame.DeltaX * frame.DeltaX + frame.DeltaY * frame.DeltaY);
+        _rawSinceLastX += frame.DeltaX;
+        _rawSinceLastY += frame.DeltaY;
 
-        if (Enabled)
-            _cursor.MoveStabilized(frame.DeltaX, frame.DeltaY, result.FilteredX, result.FilteredY);
+        if (!_interceptor.IsRunning)
+        {
+            OriginalMagnitude = Math.Round(magnitude, 1);
+            FilteredMagnitude = Math.Round(magnitude, 1);
+            FilterState = _settings.Enabled ? "Solo diagnostica" : "Disattivato";
+        }
 
         if (_calibrationTimer.IsEnabled)
         {
             double elapsed = (DateTime.UtcNow - _calibrationStart).TotalSeconds;
-            if (elapsed < 3) _stationarySamples.Add(result.OriginalMagnitude);
-            else if (elapsed < 6) _slowSamples.Add(result.OriginalMagnitude);
-            else _broadSamples.Add(result.OriginalMagnitude);
+            if (elapsed < 3)
+            {
+                _stationarySamples.Add(magnitude);
+                _traceX += frame.DeltaX;
+                _traceY += frame.DeltaY;
+                _stationaryTrace.Add((frame.TimestampMilliseconds / 1000d, _traceX, _traceY));
+            }
+            else if (elapsed < 6) _slowSamples.Add(magnitude);
+            else _broadSamples.Add(magnitude);
         }
     }
 
@@ -194,7 +308,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _stationarySamples.Clear();
         _slowSamples.Clear();
         _broadSamples.Clear();
-        _engine.Reset();
+        _stationaryTrace.Clear();
+        _traceX = _traceY = 0;
         _calibrationStart = DateTime.UtcNow;
         CalibrationStatus = "1/3 Lasciare il mouse fermo";
         _calibrationTimer.Start();
@@ -217,9 +332,23 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
             double broad = Percentile(_broadSamples, 70);
             _settings.DeadZonePixels = Math.Clamp(Math.Round(Math.Max(0.4, stationaryNoise * 1.15), 1), 0.4, 4);
             _settings.StabilizationPercent = Math.Clamp(Math.Round((8 - broad) * 8 + 35, 0), 20, 80);
+
+            var tremor = TremorAnalyzer.Analyze(_stationaryTrace);
+            if (tremor.Detected)
+            {
+                _settings.TremorFrequencyHz = Math.Round(tremor.FrequencyHz, 1);
+                // Tremore ampio → filtro più forte
+                _settings.StabilizationPercent = Math.Clamp(
+                    Math.Max(_settings.StabilizationPercent, 40 + tremor.AmplitudePixels * 3), 20, 90);
+            }
+            _engine.Reset();
             SaveAndNotify();
-            CalibrationStatus = $"Completata · soglia suggerita {_settings.DeadZonePixels:F1} px";
+            CalibrationStatus = tremor.Detected
+                ? $"Completata · tremore {tremor.FrequencyHz:F1} Hz, ±{tremor.AmplitudePixels:F1} px · soglia {_settings.DeadZonePixels:F1} px"
+                : $"Completata · tremore non rilevato a riposo · soglia {_settings.DeadZonePixels:F1} px";
             OnPropertyChanged(nameof(DeadZonePixels));
+            OnPropertyChanged(nameof(Stabilization));
+            OnPropertyChanged(nameof(TremorFrequencyHz));
         }
     }
 
@@ -258,6 +387,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         _settings.PrecisionMode = source.PrecisionMode;
         _settings.AdaptiveMode = source.AdaptiveMode;
         _settings.DeadZonePixels = source.DeadZonePixels;
+        _settings.TremorFrequencyHz = source.TremorFrequencyHz;
+        _settings.MaxCutoffHz = source.MaxCutoffHz;
+        _settings.ClickFreezeMilliseconds = source.ClickFreezeMilliseconds;
+        _settings.SlowMotionGainPercent = source.SlowMotionGainPercent;
+        _settings.InterceptPhysicalMovement = source.InterceptPhysicalMovement;
     }
 
     private void RefreshAllProperties()
@@ -269,6 +403,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PrecisionMode));
         OnPropertyChanged(nameof(AdaptiveMode));
         OnPropertyChanged(nameof(DeadZonePixels));
+        OnPropertyChanged(nameof(TremorFrequencyHz));
+        OnPropertyChanged(nameof(ClickFreezeMilliseconds));
+        OnPropertyChanged(nameof(SlowMotionGain));
+        UpdateInterceptor();
     }
 
     private void SaveAndNotify()
@@ -283,6 +421,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IDisposable
     {
         _testTimer.Stop();
         _calibrationTimer.Stop();
+        _interceptor.Dispose();
         _rawMouse.Stop();
         _hotKey?.Dispose();
         GC.SuppressFinalize(this);

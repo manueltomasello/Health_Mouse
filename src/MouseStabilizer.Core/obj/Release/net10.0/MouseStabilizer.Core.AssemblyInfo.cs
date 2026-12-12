@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("MouseStabilizer.Core")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+dd8eb498e7eac3bc704908b2e178e5b423ba1510")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7085a74071392b2e58c03747584fd10595ff5b91")]
 [assembly: System.Reflection.AssemblyProductAttribute("MouseStabilizer.Core")]
 [assembly: System.Reflection.AssemblyTitleAttribute("MouseStabilizer.Core")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

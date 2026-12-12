@@ -1,0 +1,60 @@
+;
+; MouseStabilizer.Filter.inf
+;
+
+[Version]
+Signature="$WINDOWS NT$"
+Class=HIDClass
+ClassGuid={745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider=%ProviderName%
+CatalogFile=MouseStabilizer.Filter.cat
+DriverVer=12/06/2026,1.0.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%ProviderName%=MouseStabilizer,NTamd64
+
+[MouseStabilizer.NTamd64]
+%DeviceName%=MouseStabilizer_Install,Root\MouseStabilizerFilter
+
+[MouseStabilizer_Install.NT]
+Include=INPUT.INF
+Needs=HID_Inst.NT
+CopyFiles=DriverCopyFiles
+
+[MouseStabilizer_Install.NT.HW]
+AddReg=MouseStabilizer_AddReg
+
+[MouseStabilizer_AddReg]
+HKR,,LowerFilters,%REG_MULTI_SZ%,"MouseStabilizerFilter"
+
+[MouseStabilizer_Install.NT.Services]
+Include=INPUT.INF
+Needs=HID_Inst.NT.Services
+AddService=MouseStabilizerFilter,,MouseStabilizer_Service
+
+[MouseStabilizer_Service]
+DisplayName=%ServiceName%
+ServiceType=1
+StartType=3
+ErrorControl=1
+ServiceBinary=%12%\MouseStabilizer.Filter.sys
+
+[DriverCopyFiles]
+MouseStabilizer.Filter.sys
+
+[SourceDisksNames]
+1=%DiskName%,,
+
+[SourceDisksFiles]
+MouseStabilizer.Filter.sys=1
+
+[DestinationDirs]
+DriverCopyFiles=12
+
+[Strings]
+ProviderName="Mouse Stabilizer"
+DeviceName="Mouse Stabilizer Pass-Through Filter"
+ServiceName="Mouse Stabilizer Filter"
+DiskName="Mouse Stabilizer Installation Disk"
+REG_MULTI_SZ=0x00010000
